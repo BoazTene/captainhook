@@ -9,17 +9,12 @@ logger = logging.getLogger(__name__)
 _scheduler_lock = threading.Lock()
 _scheduler_thread: threading.Thread | None = None
 _stop_event: threading.Event | None = None
-_INTERVAL_SECONDS = 5 * 60
+_INTERVAL_SECONDS = 60
 
 
 def _seconds_until_next_boundary() -> float:
     now = datetime.now().astimezone()
-    next_minute = ((now.minute // 5) + 1) * 5
-    next_boundary = now.replace(second=0, microsecond=0)
-    if next_minute >= 60:
-        next_boundary = next_boundary.replace(minute=0) + timedelta(hours=1)
-    else:
-        next_boundary = next_boundary.replace(minute=next_minute)
+    next_boundary = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
     return max((next_boundary - now).total_seconds(), 1.0)
 
 
@@ -33,7 +28,9 @@ def _run_scheduler(stop_event: threading.Event) -> None:
         except Exception:
             logger.exception("Notification tick failed.")
 
-        if stop_event.wait(_seconds_until_next_boundary()):
+        sleep_seconds = _seconds_until_next_boundary()
+        logger.info("Notification scheduler waiting %.2fs until next boundary.", sleep_seconds)
+        if stop_event.wait(sleep_seconds):
             break
 
     logger.info("Notification scheduler stopped.")
