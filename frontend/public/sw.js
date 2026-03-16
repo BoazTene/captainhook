@@ -7,17 +7,30 @@ self.addEventListener("push", (event) => {
     payload = {};
   }
 
-  const title = typeof payload.title === "string" ? payload.title : "CaptainHook reminder";
-  const body = typeof payload.body === "string" ? payload.body : "An event reminder is due.";
-  const icon = typeof payload.icon === "string" ? payload.icon : undefined;
-  const url = typeof payload.url === "string" ? payload.url : "/";
+  const title = typeof payload.title === "string"
+    ? payload.title
+    : "CaptainHook reminder";
+
+  const body = typeof payload.body === "string"
+    ? payload.body
+    : "An event reminder is due.";
+
+  const icon = typeof payload.icon === "string"
+    ? payload.icon
+    : "/icon.png";
+
+  const url = typeof payload.url === "string"
+    ? payload.url
+    : "/";
 
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
       icon,
+      tag: "captainhook-reminder",
+      renotify: true,
       data: { url },
-    }),
+    })
   );
 });
 

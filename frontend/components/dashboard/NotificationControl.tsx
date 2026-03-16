@@ -4,11 +4,13 @@ import NotificationsActiveRoundedIcon from "@mui/icons-material/NotificationsAct
 import NotificationsOffRoundedIcon from "@mui/icons-material/NotificationsOffRounded";
 import SettingsRoundedIcon from "@mui/icons-material/SettingsRounded";
 import {
+  Autocomplete,
   Button,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
+  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -30,10 +32,11 @@ interface PushSubscriptionRead {
 }
 
 interface NotificationSettings {
-  morning_reminder_hour: number;
-  follow_up_start_hour: number;
-  follow_up_end_hour: number;
-  follow_up_interval_hours: number;
+  timezone: string;
+  morning_reminder_time: string;
+  follow_up_start_time: string;
+  follow_up_end_time: string;
+  follow_up_interval_minutes: number;
 }
 
 type PushStatus = "loading" | "unsupported" | "enabled" | "disabled" | "blocked";
@@ -45,6 +48,33 @@ type SupportCheck = {
 const CLIENT_ID_STORAGE_KEY = "captainhook-push-client-id";
 const SUBSCRIPTION_ID_STORAGE_KEY = "captainhook-push-subscription-id";
 const SERVICE_WORKER_PATH = "/sw.js";
+
+function getTimezoneOptions(selectedTimezone: string | null): string[] {
+  const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const supportedValuesOf = "supportedValuesOf" in Intl
+    ? (Intl.supportedValuesOf as (key: "timeZone") => string[])
+    : undefined;
+  const candidates = supportedValuesOf ? supportedValuesOf("timeZone") : [];
+
+  return Array.from(new Set([selectedTimezone, browserTimezone, "UTC", ...candidates].filter((value): value is string => Boolean(value)))).sort();
+}
+
+function formatIntervalLabel(totalMinutes: number): string {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+
+  if (hours === 0 && minutes === 0) {
+    return "0 minutes";
+  }
+  if (hours === 0) {
+    return `${minutes} minutes`;
+  }
+  if (minutes === 0) {
+    return hours === 1 ? "1 hour" : `${hours} hours`;
+  }
+  const hourLabel = hours === 1 ? "1 hour" : `${hours} hours`;
+  return `${hourLabel} ${minutes} minutes`;
+}
 
 function getOrCreateClientId(): string {
   const existing = window.localStorage.getItem(CLIENT_ID_STORAGE_KEY);
@@ -114,6 +144,9 @@ export function NotificationControl() {
 
   const support = useMemo(() => getPushSupport(), []);
   const isSupported = support.supported;
+  const timezoneOptions = useMemo(() => getTimezoneOptions(settingsDraft?.timezone ?? settings?.timezone ?? null), [settingsDraft, settings]);
+  const intervalHours = settingsDraft ? Math.floor(settingsDraft.follow_up_interval_minutes / 60) : 0;
+  const intervalMinutes = settingsDraft ? settingsDraft.follow_up_interval_minutes % 60 : 0;
 
   const resolveBackendSubscriptionId = async (clientId: string, endpoint: string): Promise<number | null> => {
     const response = await fetch(`/api/notifications/subscriptions?client_id=${encodeURIComponent(clientId)}`, {
@@ -164,9 +197,9 @@ export function NotificationControl() {
     setStatus(subscription ? "enabled" : "disabled");
   }, [isSupported, support.reason]);
 
-  const updateSettingsField = (
-    field: keyof NotificationSettings,
-    value: number,
+  const updateSettingsField = <K extends keyof NotificationSettings>(
+    field: K,
+    value: NotificationSettings[K],
   ) => {
     setSettingsDraft((prev) => {
       if (!prev) {
@@ -175,6 +208,19 @@ export function NotificationControl() {
 
       return { ...prev, [field]: value };
     });
+  };
+
+  const updateIntervalPart = (part: "hours" | "minutes", rawValue: number) => {
+    if (!settingsDraft) {
+      return;
+    }
+
+    const nextHours = part === "hours" ? rawValue : Math.floor(settingsDraft.follow_up_interval_minutes / 60);
+    const currentMinutesPart = settingsDraft.follow_up_interval_minutes % 60;
+    const requestedMinutes = part === "minutes" ? rawValue : currentMinutesPart;
+    const nextMinutes = nextHours >= 24 ? 0 : requestedMinutes;
+    const totalMinutes = Math.min(nextHours * 60 + nextMinutes, 24 * 60);
+    updateSettingsField("follow_up_interval_minutes", totalMinutes);
   };
 
   const saveSettings = async () => {
@@ -375,40 +421,79 @@ export function NotificationControl() {
         <DialogContent dividers>
           {settingsDraft && (
             <Stack spacing={1.5} sx={{ pt: 0.5 }}>
-              <TextField
-                label="Morning reminder hour"
-                type="number"
+              <Autocomplete
                 size="small"
-                inputProps={{ min: 0, max: 23 }}
-                value={settingsDraft.morning_reminder_hour}
-                onChange={(event) => updateSettingsField("morning_reminder_hour", Number(event.target.value))}
+                options={timezoneOptions}
+                value={settingsDraft.timezone}
+                onChange={(_, value) => {
+                  if (value) {
+                    updateSettingsField("timezone", value);
+                  }
+                }}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Timezone"
+                    placeholder="Search timezone"
+                  />
+                )}
               />
               <TextField
-                label="Follow-up start hour"
-                type="number"
+                label="Morning reminder time"
+                type="time"
                 size="small"
-                inputProps={{ min: 0, max: 23 }}
-                value={settingsDraft.follow_up_start_hour}
-                onChange={(event) => updateSettingsField("follow_up_start_hour", Number(event.target.value))}
+                inputProps={{ step: 1800 }}
+                value={settingsDraft.morning_reminder_time}
+                onChange={(event) => updateSettingsField("morning_reminder_time", event.target.value)}
               />
               <TextField
-                label="Follow-up end hour"
-                type="number"
+                label="Follow-up start time"
+                type="time"
                 size="small"
-                inputProps={{ min: 0, max: 23 }}
-                value={settingsDraft.follow_up_end_hour}
-                onChange={(event) => updateSettingsField("follow_up_end_hour", Number(event.target.value))}
+                inputProps={{ step: 1800 }}
+                value={settingsDraft.follow_up_start_time}
+                onChange={(event) => updateSettingsField("follow_up_start_time", event.target.value)}
               />
               <TextField
-                label="Follow-up interval hours"
-                type="number"
+                label="Follow-up end time"
+                type="time"
                 size="small"
-                inputProps={{ min: 1, max: 24 }}
-                value={settingsDraft.follow_up_interval_hours}
-                onChange={(event) => updateSettingsField("follow_up_interval_hours", Number(event.target.value))}
+                inputProps={{ step: 1800 }}
+                value={settingsDraft.follow_up_end_time}
+                onChange={(event) => updateSettingsField("follow_up_end_time", event.target.value)}
               />
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                <TextField
+                  label="Repeat every"
+                  select
+                  size="small"
+                  fullWidth
+                  value={intervalHours}
+                  onChange={(event) => updateIntervalPart("hours", Number(event.target.value))}
+                >
+                  {Array.from({ length: 25 }, (_, hour) => (
+                    <MenuItem key={hour} value={hour}>
+                      {hour === 1 ? "1 hour" : `${hour} hours`}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <TextField
+                  label="Minutes"
+                  select
+                  size="small"
+                  fullWidth
+                  value={intervalMinutes}
+                  onChange={(event) => updateIntervalPart("minutes", Number(event.target.value))}
+                >
+                  {Array.from({ length: 12 }, (_, index) => index * 5).map((minute) => (
+                    <MenuItem key={minute} value={minute}>
+                      {minute === 0 ? "0 minutes" : `${minute} minutes`}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Stack>
               <Typography variant="caption" color="text.secondary">
-                Hours use the server timezone. Default behavior is 9 for the first reminder and hourly follow-ups from 15 to 22.
+                Times use the selected timezone. Follow-ups repeat every {formatIntervalLabel(settingsDraft.follow_up_interval_minutes)} and save internally as minutes.
               </Typography>
               {settingsError && (
                 <Typography variant="caption" color="error.main">

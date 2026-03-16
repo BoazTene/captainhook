@@ -4,6 +4,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -121,9 +122,25 @@ def disable_subscription(subscription_id: int) -> None:
 def _get_or_create_notification_settings(db) -> NotificationSettingsModel:
     settings_row = db.get(NotificationSettingsModel, 1)
     if settings_row is not None:
+        changed = False
+        if not settings_row.timezone:
+            settings_row.timezone = _default_timezone_name()
+            changed = True
+        if not settings_row.morning_reminder_time:
+            settings_row.morning_reminder_time = "09:00"
+            changed = True
+        if not settings_row.follow_up_start_time:
+            settings_row.follow_up_start_time = "15:00"
+            changed = True
+        if not settings_row.follow_up_end_time:
+            settings_row.follow_up_end_time = "22:00"
+            changed = True
+        if changed:
+            db.commit()
+            db.refresh(settings_row)
         return settings_row
 
-    settings_row = NotificationSettingsModel(id=1)
+    settings_row = NotificationSettingsModel(id=1, timezone=_default_timezone_name())
     db.add(settings_row)
     db.commit()
     db.refresh(settings_row)
@@ -136,22 +153,34 @@ def get_notification_settings() -> NotificationSettingsModel:
 
 
 def update_notification_settings(payload: NotificationSettingsUpdate) -> NotificationSettingsModel:
-    if payload.follow_up_end_hour < payload.follow_up_start_hour:
-        raise HTTPException(status_code=400, detail="follow_up_end_hour must be greater than or equal to follow_up_start_hour.")
+    if _time_string_to_minutes(payload.follow_up_end_time) < _time_string_to_minutes(payload.follow_up_start_time):
+        raise HTTPException(status_code=400, detail="follow_up_end_time must be greater than or equal to follow_up_start_time.")
 
     with SessionLocal() as db:
         settings_row = _get_or_create_notification_settings(db)
-        settings_row.morning_reminder_hour = payload.morning_reminder_hour
-        settings_row.follow_up_start_hour = payload.follow_up_start_hour
-        settings_row.follow_up_end_hour = payload.follow_up_end_hour
-        settings_row.follow_up_interval_hours = payload.follow_up_interval_hours
+        settings_row.timezone = payload.timezone
+        settings_row.morning_reminder_time = payload.morning_reminder_time
+        settings_row.follow_up_start_time = payload.follow_up_start_time
+        settings_row.follow_up_end_time = payload.follow_up_end_time
+        settings_row.follow_up_interval_minutes = payload.follow_up_interval_minutes
         db.commit()
         db.refresh(settings_row)
         return settings_row
 
 
-def _get_local_now() -> datetime:
-    return datetime.now().astimezone()
+def _get_local_now(timezone_name: str) -> datetime:
+    return datetime.now(timezone.utc).astimezone(ZoneInfo(timezone_name))
+
+
+def _default_timezone_name() -> str:
+    tzinfo = datetime.now().astimezone().tzinfo
+    timezone_name = getattr(tzinfo, "key", None)
+    return timezone_name or "UTC"
+
+
+def _time_string_to_minutes(value: str) -> int:
+    hour_text, minute_text = value.split(":", maxsplit=1)
+    return int(hour_text) * 60 + int(minute_text)
 
 
 def _format_task_names(events) -> str:
@@ -221,18 +250,22 @@ def _already_sent_follow_up_this_window(
     return (
         last_sent_local.date() == local_now.date()
         and last_sent_local.hour == local_now.hour
+        and last_sent_local.minute == local_now.minute
     )
 
 
 def send_scheduled_notifications() -> tuple[int, int]:
-    local_now = _get_local_now()
-
     with SessionLocal() as db:
         settings_row = _get_or_create_notification_settings(db)
+        local_now = _get_local_now(settings_row.timezone)
         todays_events = list_events_for_day(local_now.date())
         unfinished_events = [event for event in todays_events if event.completed_at is None]
+        current_minutes = local_now.hour * 60 + local_now.minute
+        morning_minutes = _time_string_to_minutes(settings_row.morning_reminder_time)
+        follow_up_start_minutes = _time_string_to_minutes(settings_row.follow_up_start_time)
+        follow_up_end_minutes = _time_string_to_minutes(settings_row.follow_up_end_time)
 
-        if local_now.hour == settings_row.morning_reminder_hour:
+        if current_minutes == morning_minutes:
             if settings_row.last_morning_sent_on == local_now.date():
                 logger.debug("Morning reminder already sent for %s.", local_now.date())
                 return (0, 0)
@@ -247,16 +280,16 @@ def send_scheduled_notifications() -> tuple[int, int]:
             return result
 
         should_send_follow_up = (
-            settings_row.follow_up_start_hour <= local_now.hour <= settings_row.follow_up_end_hour
-            and settings_row.follow_up_interval_hours > 0
-            and (local_now.hour - settings_row.follow_up_start_hour) % settings_row.follow_up_interval_hours == 0
+            follow_up_start_minutes <= current_minutes <= follow_up_end_minutes
+            and settings_row.follow_up_interval_minutes > 0
+            and (current_minutes - follow_up_start_minutes) % settings_row.follow_up_interval_minutes == 0
         )
         if not should_send_follow_up:
-            logger.debug("No scheduled notification for local hour=%s.", local_now.hour)
+            logger.debug("No scheduled notification for local time=%s.", local_now.strftime("%H:%M"))
             return (0, 0)
 
         if _already_sent_follow_up_this_window(local_now, settings_row):
-            logger.debug("Follow-up reminder already sent for %s %02d:00.", local_now.date(), local_now.hour)
+            logger.debug("Follow-up reminder already sent for %s %s.", local_now.date(), local_now.strftime("%H:%M"))
             return (0, 0)
 
         if not unfinished_events:
