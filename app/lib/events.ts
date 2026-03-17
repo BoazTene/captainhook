@@ -12,6 +12,21 @@ export interface ApiEvent {
   created_at: string;
 }
 
+export interface EventPluginResponse {
+  event_id: number;
+  event_name: string;
+  plugin: string;
+  task: Record<string, unknown>;
+}
+
+export interface CreateEventPayload {
+  name: string;
+  description: string;
+  plugin: string | null;
+  date: string;
+  repeat: "none" | "daily" | "weekly" | "monthly" | "yearly";
+}
+
 function toLocalDateTimeQueryValue(date: Date) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -65,3 +80,97 @@ export async function fetchEventsForMonth(displayMonth: Date, signal?: AbortSign
   return (await response.json()) as ApiEvent[];
 }
 
+export async function fetchEventPluginDetails(eventId: number, signal?: AbortSignal) {
+  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}/plugin`), {
+    cache: "no-store",
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to load plugin details: ${response.status}`);
+  }
+
+  return (await response.json()) as EventPluginResponse;
+}
+
+export async function fetchAvailablePlugins(signal?: AbortSignal) {
+  const response = await fetch(buildApiUrl("/api/v1/plugins"), {
+    cache: "no-store",
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to load plugins: ${response.status}`);
+  }
+
+  return (await response.json()) as string[];
+}
+
+export async function setEventCompletion(
+  eventId: number,
+  completed: boolean,
+  occurrenceDate: string,
+) {
+  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}/completion`), {
+    method: "PATCH",
+    headers: {
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      completed,
+      occurrence_date: occurrenceDate,
+    }),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update event completion: ${response.status}`);
+  }
+
+  return (await response.json()) as ApiEvent;
+}
+
+export async function createEvent(payload: CreateEventPayload) {
+  const response = await fetch(buildApiUrl("/api/v1/events"), {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to create event: ${response.status}`);
+  }
+
+  return (await response.json()) as ApiEvent;
+}
+
+export async function updateEvent(eventId: number, payload: CreateEventPayload) {
+  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}`), {
+    method: "PUT",
+    headers: {
+      "content-type": "application/json",
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to update event: ${response.status}`);
+  }
+
+  return (await response.json()) as ApiEvent;
+}
+
+export async function deleteEvent(eventId: number) {
+  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}`), {
+    method: "DELETE",
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    throw new Error(`Failed to delete event: ${response.status}`);
+  }
+}
