@@ -1,9 +1,6 @@
-from __future__ import annotations
-
-import json
 import logging
 from datetime import datetime, timezone
-from typing import Any, Protocol
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -13,109 +10,33 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.models.notification_settings import NotificationSettingsModel
 from app.models.push_subscription import PushSubscriptionModel
-from app.schemas.notification import NotificationSettingsUpdate, PushSubscriptionCreate
+from app.schemas.notification import NotificationSettingsUpdate, PushChannel, PushSubscriptionCreate
 from app.services.event_service import list_events_for_day
+from app.services.push_channels import (
+    NotificationPayload,
+    PushDeliveryError,
+    build_push_channel_registry,
+)
 
 logger = logging.getLogger(__name__)
 
-
-class WebPushSender(Protocol):
-    def send(self, subscription: PushSubscriptionModel, payload: dict[str, Any]) -> None:
-        ...
-
-
-class NoopWebPushSender:
-    def send(self, subscription: PushSubscriptionModel, payload: dict[str, Any]) -> None:
-        logger.warning(
-            "Web push sender is not configured. Dropping notification for subscription_id=%s title=%s",
-            subscription.id,
-            payload.get("title"),
-        )
-
-
-class PyWebPushSender:
-    def __init__(self, vapid_private_key: str, vapid_subject: str) -> None:
-        self.vapid_private_key = vapid_private_key
-        self.vapid_subject = vapid_subject
-
-    def send(self, subscription: PushSubscriptionModel, payload: dict[str, Any]) -> None:
-        from pywebpush import webpush  # type: ignore
-
-        webpush(
-            subscription_info={
-                "endpoint": subscription.endpoint,
-                "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
-            },
-            data=json.dumps(payload),
-            vapid_private_key=self.vapid_private_key,
-            vapid_claims={"sub": self.vapid_subject},
-        )
-
-
-def _build_sender() -> WebPushSender:
-    try:
-        import pywebpush  # noqa: F401
-    except ImportError:
-        logger.warning("pywebpush is not installed; using NoopWebPushSender.")
-        return NoopWebPushSender()
-
-    if not settings.WEB_PUSH_VAPID_PRIVATE_KEY:
-        logger.warning("WEB_PUSH_VAPID_PRIVATE_KEY is missing; using NoopWebPushSender.")
-        return NoopWebPushSender()
-
-    logger.info(
-        "Web push sender configured subject=%s public_key_present=%s private_key_present=%s",
-        settings.WEB_PUSH_VAPID_CLAIMS_SUBJECT,
-        bool(settings.WEB_PUSH_VAPID_PUBLIC_KEY),
-        bool(settings.WEB_PUSH_VAPID_PRIVATE_KEY),
-    )
-
-    return PyWebPushSender(
-        vapid_private_key=settings.WEB_PUSH_VAPID_PRIVATE_KEY,
-        vapid_subject=settings.WEB_PUSH_VAPID_CLAIMS_SUBJECT,
-    )
-
-
-_sender = _build_sender()
+_channel_registry = build_push_channel_registry()
 
 
 def _subscription_log_label(subscription: PushSubscriptionModel) -> str:
-    endpoint_preview = subscription.endpoint[:80]
-    if len(subscription.endpoint) > 80:
+    endpoint_preview = (subscription.endpoint or subscription.device_token or "")[:80]
+    if len(subscription.endpoint or subscription.device_token or "") > 80:
         endpoint_preview += "..."
     return (
-        f"id={subscription.id} client_id={subscription.client_id} "
+        f"id={subscription.id} channel={subscription.channel} client_id={subscription.client_id} "
         f"disabled_at={subscription.disabled_at} endpoint={endpoint_preview}"
     )
 
 
 def register_subscription(payload: PushSubscriptionCreate) -> PushSubscriptionModel:
     with SessionLocal() as db:
-        existing_stmt = select(PushSubscriptionModel).where(PushSubscriptionModel.endpoint == payload.endpoint)
-        existing = db.scalar(existing_stmt)
-        if existing:
-            existing.client_id = payload.client_id
-            existing.p256dh = payload.keys.p256dh
-            existing.auth = payload.keys.auth
-            existing.user_agent = payload.user_agent
-            existing.disabled_at = None
-            db.commit()
-            db.refresh(existing)
-            logger.info("Updated existing push subscription id=%s", existing.id)
-            return existing
-
-        subscription = PushSubscriptionModel(
-            client_id=payload.client_id,
-            endpoint=payload.endpoint,
-            p256dh=payload.keys.p256dh,
-            auth=payload.keys.auth,
-            user_agent=payload.user_agent,
-        )
-        db.add(subscription)
-        db.commit()
-        db.refresh(subscription)
-        logger.info("Created push subscription id=%s", subscription.id)
-        return subscription
+        service = _channel_registry.get(payload.channel)
+        return service.register(db=db, payload=payload)
 
 
 def list_subscriptions(client_id: str | None = None) -> list[PushSubscriptionModel]:
@@ -231,6 +152,13 @@ def _format_task_names(events) -> str:
 def _send_payload_to_active_subscriptions(payload: dict[str, Any]) -> tuple[int, int]:
     sent = 0
     failed = 0
+    notification_payload = NotificationPayload(
+        title=str(payload.get("title", "")),
+        body=str(payload.get("body", "")),
+        url=str(payload.get("url", settings.WEB_PUSH_DEFAULT_URL)),
+        icon=payload.get("icon"),
+        sent_at=str(payload.get("sentAt", datetime.now(timezone.utc).isoformat())),
+    )
 
     with SessionLocal() as db:
         subscriptions_stmt = select(PushSubscriptionModel).where(PushSubscriptionModel.disabled_at.is_(None))
@@ -248,9 +176,27 @@ def _send_payload_to_active_subscriptions(payload: dict[str, Any]) -> tuple[int,
         for subscription in subscriptions:
             try:
                 logger.info("Attempting push to %s", _subscription_log_label(subscription))
-                _sender.send(subscription=subscription, payload=payload)
+                channel = PushChannel(subscription.channel)
+                service = _channel_registry.get(channel)
+                service.send(subscription=subscription, payload=notification_payload)
                 sent += 1
-                logger.info("Push sent to subscription_id=%s title=%s", subscription.id, payload.get("title"))
+                logger.info(
+                    "Push sent to subscription_id=%s channel=%s title=%s",
+                    subscription.id,
+                    subscription.channel,
+                    payload.get("title"),
+                )
+            except PushDeliveryError as error:
+                failed += 1
+                logger.exception("Push failed for subscription_id=%s", subscription.id)
+                if error.disable_subscription:
+                    subscription.disabled_at = datetime.now(timezone.utc)
+                    db.commit()
+                    logger.info(
+                        "Disabled subscription_id=%s after delivery failure channel=%s",
+                        subscription.id,
+                        subscription.channel,
+                    )
             except Exception:
                 failed += 1
                 logger.exception("Push failed for subscription_id=%s", subscription.id)

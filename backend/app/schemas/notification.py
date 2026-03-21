@@ -1,7 +1,14 @@
 from datetime import datetime
+from enum import Enum
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+class PushChannel(str, Enum):
+    WEB_PUSH = "web_push"
+    EXPO = "expo"
+    FCM = "fcm"
 
 
 class PushSubscriptionKeys(BaseModel):
@@ -11,9 +18,24 @@ class PushSubscriptionKeys(BaseModel):
 
 class PushSubscriptionCreate(BaseModel):
     client_id: str = Field(min_length=1, max_length=255)
-    endpoint: str = Field(min_length=1, max_length=2000)
-    keys: PushSubscriptionKeys
+    channel: PushChannel = PushChannel.WEB_PUSH
+    endpoint: str | None = Field(default=None, min_length=1, max_length=2000)
+    keys: PushSubscriptionKeys | None = None
+    device_token: str | None = Field(default=None, min_length=1, max_length=4096)
+    device_platform: str | None = Field(default=None, max_length=255)
     user_agent: str | None = Field(default=None, max_length=1024)
+
+    @model_validator(mode="after")
+    def validate_channel_payload(self) -> "PushSubscriptionCreate":
+        if self.channel == PushChannel.WEB_PUSH:
+            if not self.endpoint or self.keys is None:
+                raise ValueError("web_push subscriptions require endpoint and keys.")
+            return self
+
+        if self.channel in {PushChannel.EXPO, PushChannel.FCM} and not self.device_token:
+            raise ValueError("expo and fcm subscriptions require device_token.")
+
+        return self
 
 
 class PushSubscriptionRead(BaseModel):
@@ -21,7 +43,9 @@ class PushSubscriptionRead(BaseModel):
 
     id: int
     client_id: str
-    endpoint: str
+    channel: PushChannel
+    endpoint: str | None
+    device_platform: str | None
     user_agent: str | None
     created_at: datetime
     disabled_at: datetime | None
