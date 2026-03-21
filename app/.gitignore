@@ -2,7 +2,12 @@ node_modules
 .expo
 .expo-shared
 dist
+android/app/build/
+android/build/
+android/app/debug.keystore
+android/google-services.json
+android/app/src/google-services.json
+captainhook-a1546-firebase-adminsdk-fbsvc-e1bdbd19e9.json
 npm-debug.*
 yarn-debug.*
 yarn-error.*
-

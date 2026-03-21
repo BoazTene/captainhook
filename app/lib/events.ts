@@ -1,4 +1,4 @@
-import { buildApiUrl } from "./api";
+import { apiFetch } from "./api";
 
 export interface ApiEvent {
   id: number;
@@ -38,7 +38,7 @@ export async function fetchEventsForDay(date: Date, signal?: AbortSignal) {
   const params = new URLSearchParams({
     date: toLocalDateTimeQueryValue(date),
   });
-  const response = await fetch(buildApiUrl(`/api/v1/events?${params.toString()}`), {
+  const response = await apiFetch(`/api/v1/events?${params.toString()}`, {
     cache: "no-store",
     signal,
   });
@@ -68,7 +68,7 @@ export async function fetchEventsForMonth(displayMonth: Date, signal?: AbortSign
     date_to: toLocalDateTimeQueryValue(lastDayOfMonth),
   });
 
-  const response = await fetch(buildApiUrl(`/api/v1/events?${params.toString()}`), {
+  const response = await apiFetch(`/api/v1/events?${params.toString()}`, {
     cache: "no-store",
     signal,
   });
@@ -81,7 +81,7 @@ export async function fetchEventsForMonth(displayMonth: Date, signal?: AbortSign
 }
 
 export async function fetchEventPluginDetails(eventId: number, signal?: AbortSignal) {
-  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}/plugin`), {
+  const response = await apiFetch(`/api/v1/events/${eventId}/plugin`, {
     cache: "no-store",
     signal,
   });
@@ -94,7 +94,7 @@ export async function fetchEventPluginDetails(eventId: number, signal?: AbortSig
 }
 
 export async function fetchAvailablePlugins(signal?: AbortSignal) {
-  const response = await fetch(buildApiUrl("/api/v1/plugins"), {
+  const response = await apiFetch("/api/v1/plugins", {
     cache: "no-store",
     signal,
   });
@@ -111,7 +111,7 @@ export async function setEventCompletion(
   completed: boolean,
   occurrenceDate: string,
 ) {
-  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}/completion`), {
+  const response = await apiFetch(`/api/v1/events/${eventId}/completion`, {
     method: "PATCH",
     headers: {
       "content-type": "application/json",
@@ -131,7 +131,7 @@ export async function setEventCompletion(
 }
 
 export async function createEvent(payload: CreateEventPayload) {
-  const response = await fetch(buildApiUrl("/api/v1/events"), {
+  const response = await apiFetch("/api/v1/events", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -148,7 +148,7 @@ export async function createEvent(payload: CreateEventPayload) {
 }
 
 export async function updateEvent(eventId: number, payload: CreateEventPayload) {
-  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}`), {
+  const response = await apiFetch(`/api/v1/events/${eventId}`, {
     method: "PUT",
     headers: {
       "content-type": "application/json",
@@ -165,7 +165,7 @@ export async function updateEvent(eventId: number, payload: CreateEventPayload) 
 }
 
 export async function deleteEvent(eventId: number) {
-  const response = await fetch(buildApiUrl(`/api/v1/events/${eventId}`), {
+  const response = await apiFetch(`/api/v1/events/${eventId}`, {
     method: "DELETE",
     cache: "no-store",
   });
