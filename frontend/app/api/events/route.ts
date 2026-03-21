@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
 
   const backendBaseUrl = getBackendBaseUrl();
 
-  const upstreamUrl = new URL("/api/v1/events", backendBaseUrl);
+  const upstreamUrl = new URL("/api/events", backendBaseUrl);
   upstreamUrl.searchParams.set("date", date);
   upstreamUrl.searchParams.set("operator", operator);
   if (dateTo) {
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.text();
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/v1/events", backendBaseUrl);
+  const upstreamUrl = new URL("/api/events", backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "POST",

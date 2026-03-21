@@ -8,7 +8,7 @@ function getBackendBaseUrl(): string {
 
 export async function GET() {
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/v1/plugins", backendBaseUrl);
+  const upstreamUrl = new URL("/api/plugins", backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), { cache: "no-store" });
   const payload = await upstreamResponse.text();

@@ -12,7 +12,7 @@ export async function GET(
 ) {
   const { eventId } = await context.params;
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/v1/events/${eventId}/plugin`, backendBaseUrl);
+  const upstreamUrl = new URL(`/api/events/${eventId}/plugin`, backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), { cache: "no-store" });
   const payload = await upstreamResponse.text();

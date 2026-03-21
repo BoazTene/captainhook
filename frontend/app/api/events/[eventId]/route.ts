@@ -13,7 +13,7 @@ export async function PUT(
   const body = await request.text();
   const { eventId } = await context.params;
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/v1/events/${eventId}`, backendBaseUrl);
+  const upstreamUrl = new URL(`/api/events/${eventId}`, backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "PUT",
@@ -35,7 +35,7 @@ export async function DELETE(
 ) {
   const { eventId } = await context.params;
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/v1/events/${eventId}`, backendBaseUrl);
+  const upstreamUrl = new URL(`/api/events/${eventId}`, backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "DELETE",

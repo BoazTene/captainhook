@@ -12,7 +12,7 @@ export async function DELETE(
 ) {
   const { subscriptionId } = await context.params;
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/v1/notifications/subscriptions/${subscriptionId}`, backendBaseUrl);
+  const upstreamUrl = new URL(`/api/notifications/subscriptions/${subscriptionId}`, backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "DELETE",

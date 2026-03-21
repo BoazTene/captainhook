@@ -13,7 +13,7 @@ export async function PATCH(
   const body = await request.text();
   const { eventId } = await context.params;
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/v1/events/${eventId}/completion`, backendBaseUrl);
+  const upstreamUrl = new URL(`/api/events/${eventId}/completion`, backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "PATCH",

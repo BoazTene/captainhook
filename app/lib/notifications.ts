@@ -38,7 +38,7 @@ function getConstantsModule() {
 }
 
 async function registerExpoSubscription(token: string) {
-  const response = await apiFetch("/api/v1/notifications/subscriptions", {
+  const response = await apiFetch("/api/notifications/subscriptions", {
     method: "POST",
     headers: {
       "content-type": "application/json",

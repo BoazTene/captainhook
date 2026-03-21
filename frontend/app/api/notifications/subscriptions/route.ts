@@ -8,7 +8,7 @@ function getBackendBaseUrl(): string {
 
 export async function GET(request: NextRequest) {
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/v1/notifications/subscriptions", backendBaseUrl);
+  const upstreamUrl = new URL("/api/notifications/subscriptions", backendBaseUrl);
 
   const clientId = request.nextUrl.searchParams.get("client_id");
   if (clientId) {
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const body = await request.text();
   const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/v1/notifications/subscriptions", backendBaseUrl);
+  const upstreamUrl = new URL("/api/notifications/subscriptions", backendBaseUrl);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "POST",
