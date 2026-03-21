@@ -26,6 +26,7 @@ import {
   updateEvent,
   type ApiEvent,
 } from "./lib/events";
+import { useExpoPushRegistration } from "./lib/notifications";
 
 const brandIcon = require("./assets/favicon.png");
 
@@ -46,6 +47,8 @@ interface CreateTaskFormState {
   plugin: string;
   repeat: EventRepeat;
 }
+
+type CalendarDayStatus = "incomplete" | "complete";
 
 const repeatOptions: EventRepeat[] = [
   "none",
@@ -172,13 +175,20 @@ function toSelectedDateIso(date: Date) {
 
 export default function App() {
   const today = new Date();
+  const { status: notificationStatus, retryRegistration } = useExpoPushRegistration();
+  const shouldShowNotificationFailure =
+    notificationStatus.state === "error" ||
+    notificationStatus.state === "denied" ||
+    notificationStatus.state === "unsupported";
   const [displayMonth, setDisplayMonth] = React.useState(
     new Date(today.getFullYear(), today.getMonth(), 1),
   );
   const [selectedDate, setSelectedDate] = React.useState(today);
   const [selectedDateEvents, setSelectedDateEvents] = React.useState<ApiEvent[]>([]);
-  const [monthEventDateKeys, setMonthEventDateKeys] = React.useState<Set<string>>(
-    new Set(),
+  const [monthEventStatuses, setMonthEventStatuses] = React.useState<
+    Map<string, CalendarDayStatus>
+  >(
+    new Map(),
   );
   const [eventsLoading, setEventsLoading] = React.useState(true);
   const [eventsError, setEventsError] = React.useState<string | null>(null);
@@ -241,12 +251,26 @@ export default function App() {
     const loadMonthEvents = async () => {
       try {
         const events = await fetchEventsForMonth(displayMonth, controller.signal);
-        setMonthEventDateKeys(
-          new Set(events.map((event) => toDateKey(new Date(event.date)))),
-        );
+        const statuses = new Map<string, CalendarDayStatus>();
+
+        events.forEach((event) => {
+          const key = toDateKey(new Date(event.date));
+          const currentStatus = statuses.get(key);
+
+          if (currentStatus === "incomplete") {
+            return;
+          }
+
+          statuses.set(
+            key,
+            event.completed_at !== null ? "complete" : "incomplete",
+          );
+        });
+
+        setMonthEventStatuses(statuses);
       } catch {
         if (!controller.signal.aborted) {
-          setMonthEventDateKeys(new Set());
+          setMonthEventStatuses(new Map());
         }
       }
     };
@@ -433,6 +457,37 @@ export default function App() {
 
         <ScrollView contentContainerStyle={styles.scrollContent}>
           <View style={styles.contentStack}>
+            {shouldShowNotificationFailure ? (
+              <View style={styles.notificationCard}>
+                <View style={styles.notificationHeader}>
+                  <View style={styles.notificationHeaderTextWrap}>
+                    <Text style={styles.notificationLabel}>Push notifications</Text>
+                    <Text style={styles.notificationTitle}>Registration failed</Text>
+                  </View>
+                  <View
+                    style={[
+                      styles.notificationStateBadge,
+                      styles.notificationStateBadgeError,
+                    ]}
+                  >
+                    <Text style={styles.notificationStateBadgeText}>Failed</Text>
+                  </View>
+                </View>
+                <Text style={styles.notificationBody}>
+                  {notificationStatus.message}
+                </Text>
+                {(notificationStatus.state === "error" ||
+                  notificationStatus.state === "denied") && (
+                  <Pressable
+                    onPress={() => void retryRegistration()}
+                    style={styles.retryButton}
+                  >
+                    <Text style={styles.retryButtonText}>Retry setup</Text>
+                  </Pressable>
+                )}
+              </View>
+            ) : null}
+
             <View style={styles.card}>
               <View style={styles.headerRow}>
                 <View>
@@ -492,9 +547,10 @@ export default function App() {
                   const isSelected =
                     cellDate !== null && isSameDay(cellDate, selectedDate);
                   const isToday = cellDate !== null && isSameDay(cellDate, today);
-                  const hasEvents =
-                    cellDate !== null &&
-                    monthEventDateKeys.has(toDateKey(cellDate));
+                  const dayStatus =
+                    cellDate !== null
+                      ? monthEventStatuses.get(toDateKey(cellDate))
+                      : undefined;
 
                   return (
                     <Pressable
@@ -520,10 +576,11 @@ export default function App() {
                       >
                         {day ?? ""}
                       </Text>
-                      {hasEvents ? (
+                      {dayStatus ? (
                         <View
                           style={[
                             styles.eventDot,
+                            dayStatus === "complete" && styles.completedEventDot,
                             isSelected && styles.selectedEventDot,
                           ]}
                         />
@@ -945,6 +1002,69 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: 18,
   },
+  notificationCard: {
+    backgroundColor: "#121d2a",
+    borderColor: "#223247",
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 18,
+  },
+  notificationHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    gap: 12,
+    marginBottom: 10,
+  },
+  notificationHeaderTextWrap: {
+    flex: 1,
+  },
+  notificationLabel: {
+    color: "#14b8a6",
+    fontSize: 13,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+    marginBottom: 6,
+    textTransform: "uppercase",
+  },
+  notificationTitle: {
+    color: "#f8fafc",
+    fontSize: 20,
+    fontWeight: "700",
+  },
+  notificationBody: {
+    color: "#cbd5e1",
+    fontSize: 14,
+    lineHeight: 21,
+  },
+  notificationStateBadge: {
+    backgroundColor: "#1b2b3e",
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  notificationStateBadgeError: {
+    backgroundColor: "#7f1d1d",
+  },
+  notificationStateBadgeText: {
+    color: "#f8fafc",
+    fontSize: 12,
+    fontWeight: "700",
+    textTransform: "capitalize",
+  },
+  retryButton: {
+    alignSelf: "flex-start",
+    marginTop: 14,
+    backgroundColor: "#2563eb",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  retryButtonText: {
+    color: "#f8fafc",
+    fontSize: 13,
+    fontWeight: "800",
+  },
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -1031,6 +1151,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: "#60a5fa",
     marginTop: 5,
+  },
+  completedEventDot: {
+    backgroundColor: "#22c55e",
   },
   selectedEventDot: {
     backgroundColor: "#f8fafc",
