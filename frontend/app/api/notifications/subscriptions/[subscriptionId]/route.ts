@@ -1,18 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const DEFAULT_BACKEND_URL = "http://localhost:8000";
-
-function getBackendBaseUrl(): string {
-  return process.env.BACKEND_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BACKEND_URL;
-}
+import { getBackendUrl } from "@/lib/backend-url";
 
 export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ subscriptionId: string }> },
 ) {
   const { subscriptionId } = await context.params;
-  const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/notifications/subscriptions/${subscriptionId}`, backendBaseUrl);
+  const upstreamUrl = getBackendUrl(`/api/notifications/subscriptions/${subscriptionId}`);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "DELETE",

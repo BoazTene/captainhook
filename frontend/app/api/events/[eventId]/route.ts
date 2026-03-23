@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const DEFAULT_BACKEND_URL = "http://localhost:8000";
-
-function getBackendBaseUrl(): string {
-  return process.env.BACKEND_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BACKEND_URL;
-}
+import { getBackendUrl } from "@/lib/backend-url";
 
 export async function PUT(
   request: NextRequest,
@@ -12,8 +7,7 @@ export async function PUT(
 ) {
   const body = await request.text();
   const { eventId } = await context.params;
-  const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/events/${eventId}`, backendBaseUrl);
+  const upstreamUrl = getBackendUrl(`/api/events/${eventId}`);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "PUT",
@@ -34,8 +28,7 @@ export async function DELETE(
   context: { params: Promise<{ eventId: string }> },
 ) {
   const { eventId } = await context.params;
-  const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL(`/api/events/${eventId}`, backendBaseUrl);
+  const upstreamUrl = getBackendUrl(`/api/events/${eventId}`);
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "DELETE",

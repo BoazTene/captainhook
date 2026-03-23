@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const DEFAULT_BACKEND_URL = "http://localhost:8000";
-
-function getBackendBaseUrl(): string {
-  return process.env.BACKEND_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BACKEND_URL;
-}
+import { getBackendUrl } from "@/lib/backend-url";
 
 export async function GET() {
-  const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/notifications/settings", backendBaseUrl);
+  const upstreamUrl = getBackendUrl("/api/notifications/settings");
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), { cache: "no-store" });
   const payload = await upstreamResponse.text();
@@ -21,8 +15,7 @@ export async function GET() {
 
 export async function PATCH(request: NextRequest) {
   const body = await request.text();
-  const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/notifications/settings", backendBaseUrl);
+  const upstreamUrl = getBackendUrl("/api/notifications/settings");
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "PATCH",

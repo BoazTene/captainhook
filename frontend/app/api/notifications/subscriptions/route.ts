@@ -1,14 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const DEFAULT_BACKEND_URL = "http://localhost:8000";
-
-function getBackendBaseUrl(): string {
-  return process.env.BACKEND_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_BACKEND_URL;
-}
+import { getBackendUrl } from "@/lib/backend-url";
 
 export async function GET(request: NextRequest) {
-  const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/notifications/subscriptions", backendBaseUrl);
+  const upstreamUrl = getBackendUrl("/api/notifications/subscriptions");
 
   const clientId = request.nextUrl.searchParams.get("client_id");
   if (clientId) {
@@ -26,8 +20,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
-  const backendBaseUrl = getBackendBaseUrl();
-  const upstreamUrl = new URL("/api/notifications/subscriptions", backendBaseUrl);
+  const upstreamUrl = getBackendUrl("/api/notifications/subscriptions");
 
   const upstreamResponse = await fetch(upstreamUrl.toString(), {
     method: "POST",
