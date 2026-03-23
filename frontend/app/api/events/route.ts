@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendUrl } from "@/lib/backend-url";
+import { fetchBackend, getBackendUrlCandidates } from "@/lib/backend-url";
 
 export async function GET(request: NextRequest) {
   const date = request.nextUrl.searchParams.get("date");
@@ -9,14 +9,19 @@ export async function GET(request: NextRequest) {
   const operator = request.nextUrl.searchParams.get("operator") ?? "on";
   const dateTo = request.nextUrl.searchParams.get("date_to");
 
-  const upstreamUrl = getBackendUrl("/api/events");
-  upstreamUrl.searchParams.set("date", date);
-  upstreamUrl.searchParams.set("operator", operator);
-  if (dateTo) {
-    upstreamUrl.searchParams.set("date_to", dateTo);
-  }
+  const candidateUrls = getBackendUrlCandidates("/api/events");
+  candidateUrls.forEach((url) => {
+    url.searchParams.set("date", date);
+    url.searchParams.set("operator", operator);
+    if (dateTo) {
+      url.searchParams.set("date_to", dateTo);
+    }
+  });
 
-  const upstreamResponse = await fetch(upstreamUrl.toString(), { cache: "no-store" });
+  let upstreamResponse = await fetch(candidateUrls[0].toString(), { cache: "no-store" });
+  for (let index = 1; upstreamResponse.status === 404 && index < candidateUrls.length; index += 1) {
+    upstreamResponse = await fetch(candidateUrls[index].toString(), { cache: "no-store" });
+  }
   const payload = await upstreamResponse.text();
 
   return new NextResponse(payload, {
@@ -27,9 +32,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
-  const upstreamUrl = getBackendUrl("/api/events");
-
-  const upstreamResponse = await fetch(upstreamUrl.toString(), {
+  const upstreamResponse = await fetchBackend("/api/events", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,

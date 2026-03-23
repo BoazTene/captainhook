@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendUrl } from "@/lib/backend-url";
+import { fetchBackend } from "@/lib/backend-url";
 
 export async function PATCH(
   request: NextRequest,
@@ -7,9 +7,7 @@ export async function PATCH(
 ) {
   const body = await request.text();
   const { eventId } = await context.params;
-  const upstreamUrl = getBackendUrl(`/api/events/${eventId}/completion`);
-
-  const upstreamResponse = await fetch(upstreamUrl.toString(), {
+  const upstreamResponse = await fetchBackend(`/api/events/${eventId}/completion`, {
     method: "PATCH",
     headers: { "content-type": "application/json" },
     body,

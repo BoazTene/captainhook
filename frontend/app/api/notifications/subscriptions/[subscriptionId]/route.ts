@@ -1,14 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendUrl } from "@/lib/backend-url";
+import { fetchBackend } from "@/lib/backend-url";
 
 export async function DELETE(
   _request: NextRequest,
   context: { params: Promise<{ subscriptionId: string }> },
 ) {
   const { subscriptionId } = await context.params;
-  const upstreamUrl = getBackendUrl(`/api/notifications/subscriptions/${subscriptionId}`);
-
-  const upstreamResponse = await fetch(upstreamUrl.toString(), {
+  const upstreamResponse = await fetchBackend(`/api/notifications/subscriptions/${subscriptionId}`, {
     method: "DELETE",
     cache: "no-store",
   });

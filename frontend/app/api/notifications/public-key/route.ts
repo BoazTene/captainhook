@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
-import { getBackendUrl } from "@/lib/backend-url";
+import { fetchBackend } from "@/lib/backend-url";
 
 export async function GET() {
-  const upstreamUrl = getBackendUrl("/api/notifications/public-key");
-
-  const upstreamResponse = await fetch(upstreamUrl.toString(), { cache: "no-store" });
+  const upstreamResponse = await fetchBackend("/api/notifications/public-key", { cache: "no-store" });
   const payload = await upstreamResponse.text();
 
   return new NextResponse(payload, {

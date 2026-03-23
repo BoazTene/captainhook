@@ -1,10 +1,8 @@
 import { NextResponse } from "next/server";
-import { getBackendUrl } from "@/lib/backend-url";
+import { fetchBackend } from "@/lib/backend-url";
 
 export async function GET() {
-  const upstreamUrl = getBackendUrl("/api/plugins");
-
-  const upstreamResponse = await fetch(upstreamUrl.toString(), { cache: "no-store" });
+  const upstreamResponse = await fetchBackend("/api/plugins", { cache: "no-store" });
   const payload = await upstreamResponse.text();
 
   return new NextResponse(payload, {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendUrl } from "@/lib/backend-url";
+import { fetchBackend } from "@/lib/backend-url";
 
 export async function PUT(
   request: NextRequest,
@@ -7,9 +7,7 @@ export async function PUT(
 ) {
   const body = await request.text();
   const { eventId } = await context.params;
-  const upstreamUrl = getBackendUrl(`/api/events/${eventId}`);
-
-  const upstreamResponse = await fetch(upstreamUrl.toString(), {
+  const upstreamResponse = await fetchBackend(`/api/events/${eventId}`, {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body,
@@ -28,9 +26,7 @@ export async function DELETE(
   context: { params: Promise<{ eventId: string }> },
 ) {
   const { eventId } = await context.params;
-  const upstreamUrl = getBackendUrl(`/api/events/${eventId}`);
-
-  const upstreamResponse = await fetch(upstreamUrl.toString(), {
+  const upstreamResponse = await fetchBackend(`/api/events/${eventId}`, {
     method: "DELETE",
     cache: "no-store",
   });
