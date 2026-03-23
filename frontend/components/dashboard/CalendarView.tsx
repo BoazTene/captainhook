@@ -34,7 +34,7 @@ interface CalendarViewProps {
   displayMonth: Date;
   selectedDate: Date;
   today: Date;
-  eventDateKeys?: Set<string>;
+  eventDateStatuses?: Map<string, "incomplete" | "complete">;
   onPreviousMonth: () => void;
   onNextMonth: () => void;
   onSelectDate: (date: Date) => void;
@@ -60,7 +60,7 @@ export function CalendarView({
   displayMonth,
   selectedDate,
   today,
-  eventDateKeys,
+  eventDateStatuses,
   onPreviousMonth,
   onNextMonth,
   onSelectDate,
@@ -112,7 +112,7 @@ export function CalendarView({
           const isToday = cellDate ? isSameDay(cellDate, today) : false;
           const isSelected = cellDate ? isSameDay(cellDate, selectedDate) : false;
           const dateKey = cellDate ? toLocalDateKey(cellDate) : null;
-          const hasEvents = dateKey ? eventDateKeys?.has(dateKey) ?? false : false;
+          const dayStatus = dateKey ? eventDateStatuses?.get(dateKey) : undefined;
           return (
             <Box
               key={`${day ?? "empty"}-${index}`}
@@ -170,14 +170,18 @@ export function CalendarView({
               }}
             >
               <Box component="span">{day ?? ""}</Box>
-              {hasEvents && (
+              {dayStatus && (
                 <Box
                   sx={{
                     mt: 0.35,
                     width: 6,
                     height: 6,
                     borderRadius: "50%",
-                    bgcolor: isSelected ? "primary.contrastText" : "secondary.main",
+                    bgcolor: isSelected
+                      ? "primary.contrastText"
+                      : dayStatus === "complete"
+                        ? "success.main"
+                        : "secondary.main",
                   }}
                 />
               )}

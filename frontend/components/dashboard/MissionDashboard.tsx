@@ -65,6 +65,8 @@ interface DateMenuState {
   date: Date;
 }
 
+type CalendarDayStatus = "incomplete" | "complete";
+
 const URL_PATTERN = /(https?:\/\/[^\s]+)/g;
 
 function renderTextWithLinks(text: string): ReactNode[] {
@@ -163,7 +165,7 @@ export function MissionDashboard() {
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [tasks, setTasks] = useState<TodayTask[]>([]);
   const [events, setEvents] = useState<ApiEvent[]>([]);
-  const [monthEventDateKeys, setMonthEventDateKeys] = useState<Set<string>>(new Set());
+  const [monthEventStatuses, setMonthEventStatuses] = useState<Map<string, CalendarDayStatus>>(new Map());
   const [tasksLoading, setTasksLoading] = useState<boolean>(false);
   const [tasksError, setTasksError] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<DateMenuState | null>(null);
@@ -226,6 +228,23 @@ export function MissionDashboard() {
     );
   };
 
+  const syncSelectedDateStatus = (nextCompletedTaskIds: Set<string>, nextEvents: ApiEvent[]) => {
+    const selectedDateKey = toLocalDateKey(selectedDate);
+
+    setMonthEventStatuses((prev) => {
+      const next = new Map(prev);
+
+      if (nextEvents.length === 0) {
+        next.delete(selectedDateKey);
+        return next;
+      }
+
+      const allCompleted = nextEvents.every((event) => nextCompletedTaskIds.has(String(event.id)));
+      next.set(selectedDateKey, allCompleted ? "complete" : "incomplete");
+      return next;
+    });
+  };
+
   const toggleTaskDone = async (taskId: string) => {
     try {
       setTasksError(null);
@@ -247,6 +266,7 @@ export function MissionDashboard() {
         } else {
           next.add(taskId);
         }
+        syncSelectedDateStatus(next, events);
         return next;
       });
     } catch (error) {
@@ -374,10 +394,23 @@ export function MissionDashboard() {
         }
 
         const monthEvents = (await response.json()) as ApiEvent[];
-        setMonthEventDateKeys(new Set(monthEvents.map((event) => toLocalDateKey(new Date(event.date)))));
+        const statuses = new Map<string, CalendarDayStatus>();
+
+        monthEvents.forEach((event) => {
+          const key = toLocalDateKey(new Date(event.date));
+          const currentStatus = statuses.get(key);
+
+          if (currentStatus === "incomplete") {
+            return;
+          }
+
+          statuses.set(key, event.completed_at !== null ? "complete" : "incomplete");
+        });
+
+        setMonthEventStatuses(statuses);
       } catch {
         if (!controller.signal.aborted) {
-          setMonthEventDateKeys(new Set());
+          setMonthEventStatuses(new Map());
         }
       }
     };
@@ -678,7 +711,7 @@ export function MissionDashboard() {
                     displayMonth={displayMonth}
                     selectedDate={selectedDate}
                     today={today}
-                    eventDateKeys={monthEventDateKeys}
+                    eventDateStatuses={monthEventStatuses}
                     onPreviousMonth={() => moveMonth(-1)}
                     onNextMonth={() => moveMonth(1)}
                     onSelectDate={setSelectedDate}
